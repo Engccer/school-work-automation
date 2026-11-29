@@ -7,6 +7,8 @@ ego lite 브라우저와 `ego-browser` CLI로 업무포털과 K-에듀파인 목
 - 작업 전에 `ego-browser skill`로 설치된 버전의 사용법을 읽는다.
 - PowerShell에서는 UTF-8 `.mjs` 파일을 만들어 `ego-browser nodejs -e "await import('file:///C:/.../round-01.mjs')"`로 실행한다. 회차마다 새 파일을 쓴다. 작업 공간(TaskSpace)과 탭 이름(`p1`, `p2`)은 회차를 넘어 유지되고, 스크립트 변수는 유지되지 않는다.
 - 로그인(EVPN 웹, AXGATE 클라이언트, 업무포털 인증서)은 `task.handOff()`로 사용자에게 넘긴다. 사용자가 마쳤다고 하면 `takeOverTaskSpace(<id>)`로 이어받는다.
+- 같은 계정으로 다른 브라우저(Playwright 크롬 등)에서 업무포털에 로그인하면 ego lite 쪽 세션이 끊겨, 다음 이동이 SSO 오류 화면(`error.jsp?errorCode=1800`)으로 간다. 두 브라우저를 번갈아 쓸 때는 쓰는 쪽에서 다시 로그인한다.
+- 페이지를 불러오는 중에 `waitForFunction`의 조건식이 예외를 내면 다시 시도하지 않고 바로 실패한다. `document.body?.innerText`처럼 빈 값을 견디게 쓴다.
 - ego lite 창에는 스페이스가 여럿 있을 수 있다. 에이전트 작업 공간에는 「Need your action」 표시가 붙는다. 로그인은 그 스페이스 안에서 해야 이어받을 수 있으므로, 사용자에게 Alt+S로 그 스페이스로 옮기라고 안내한다.
 
 ## 로컬 네트워크 접근 허용
