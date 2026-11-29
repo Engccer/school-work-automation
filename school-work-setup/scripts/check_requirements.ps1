@@ -107,6 +107,15 @@ function RemoteDebugOn {
 }
 function BrowserNeeds {
   Report '확인' 'Playwright 브라우저 도구' '에이전트가 자기 도구 목록으로 확인한다(SKILL.md 2단계)'
+  # ego lite: CLI가 있으면 실행 중인 앱에 실제로 붙어 작업 공간 목록을 읽어 본다(읽기만 한다)
+  $ego = Get-Command ego-browser -ErrorAction SilentlyContinue | Select-Object -First 1
+  if ($ego) {
+    # --version 은 PowerShell 파이프로 받으면 비어 있어 cmd 를 거친다
+    $ev = (@(cmd /c "`"$($ego.Source)`" --version 2>&1")[0]) -replace '^ego-browser\s*', ''
+    $out = & $ego.Source nodejs -e 'const s = await listTaskSpaces(); console.log(''ego-ok:'' + s.length)' 2>&1
+    if ("$out" -match 'ego-ok:') { Report 'OK' "ego lite 브라우저($ev)" 'k-edufine-automation은 Playwright 대신 쓸 수 있다(references/ego-lite.md). 나머지 업무포털 스킬은 Playwright 도구가 필요하다' }
+    else { Report '확인' "ego lite 브라우저($ev)" 'CLI는 있으나 앱에 연결되지 않았다. ego lite를 실행한 뒤 다시 점검' }
+  }
   # 개발자 도구를 막는 정책이 걸리면 확장도 탭에 붙지 못한다. 클라우드 관리 정책은 레지스트리에 없어 개발자 도구를 열어 본다
   $blocked = $false; $rdOff = $false
   foreach ($k in 'HKLM:\SOFTWARE\Policies\Google\Chrome', 'HKCU:\SOFTWARE\Policies\Google\Chrome') {

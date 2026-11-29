@@ -4,7 +4,7 @@ license: MIT
 description: >-
   서울 업무포털을 거쳐 K-에듀파인(klef.sen.go.kr)의 공문 업무를 자동화한다. 목록은 브라우저 자동화(기본 Playwright)로, 결재·기안 문서 창(WXSClient)은 PowerShell MSHTML 브리지와 실제 마우스 클릭으로 다룬다. 다음 요청에 사용한다. (1) 결재대기 공문 확인·판독, 접수 공문 본문·첨부 PC저장, 과제카드 지정·문서처리(접수) (2) 새 공문 기안·결재올림(상신): 내부결재, 대외시행 자동발송, 겸직허가 신청 등. "공문 올려 줘", "기안해 줘", "결재 올려 줘" (3) 문서등록대장에서 선례·발송 정보 찾기 (4) 기록물관리 점검 등에 따른 완료 문서 대국민공개여부(공개구분) 수정 (5) HwpODTpatch 보안 프로그램 설치 alert 반복, K-에듀파인 사용자지원서비스 질의. 교데통 자료 제출(전자결재 연계기안 포함)은 kyodetong-submit, 나이스 복무·출장 상신은 neis-automation이 맡는다. K-Edufine, official document, e-approval, drafting, document registry, WXSClient, MSHTML.
 metadata:
-  version: "5.8.0"
+  version: "5.9.0"
 ---
 
 # K-에듀파인 업무 자동화 (업무포털 → K-에듀파인 → 결재대기·기안)
@@ -18,6 +18,7 @@ metadata:
   [references/playwright.md](../neis-automation/references/playwright.md)
   (2단계의 [K-에듀파인] 새 탭 진입은 그 파일의 절차 2). 5단계 문서 열기로 WXSClient가 뜨는 것은
   Playwright에서도 확인됐다. 문서 창이 뜨지 않으면 Chrome의 네이티브 외부 앱 열기 확인창부터 확인한다.
+  ego lite 브라우저로 할 때는 [references/ego-lite.md](references/ego-lite.md)를 함께 본다.
 - **문서 창 내부 판독·필드 입력**: PowerShell MSHTML 브리지(6단계)
   - `scripts/kyul_dom.ps1` · 결재 문서 창 전용(`Get-Process WXSClient` + 제목 완전일치)
   - `scripts/mshtml_dom.ps1` · **제목 부분일치 범용판.** 기안 창과 모든 MSHTML 대화상자는
@@ -78,6 +79,7 @@ metadata:
 | `main.do`에서 `[HwpODTpatch]` 필수 보안 프로그램 alert가 되풀이되거나, K-에듀파인 사용자지원서비스에 질의를 등록할 때 | [references/한ODT-설치루프.md](references/한ODT-설치루프.md) |
 | 스크립트를 고치거나 새로 짤 때, 스크립트가 P/Invoke·COM 오류나 빈 값·빈 캡처를 내거나 대상 앱이 죽었을 때 | [references/기술노트.md](references/기술노트.md) |
 | 설치되어 있는 VeraPort가 미설치로 표시되거나, 최근 공문을 검색·대조·일괄 저장하고 폴더로 정리할 때, PC저장 뒤 화면이 클릭에 반응하지 않을 때, 공지사항 첨부를 받을 때 | [references/공문검색-수집.md](references/공문검색-수집.md) (로컬 접근 차단 진단, Playwright 검색, PC저장, 반복 안내 묶음) |
+| ego lite 브라우저(`ego-browser` CLI)로 업무포털·K-에듀파인 목록을 다룰 때(사이트별 접근 허용, `axvpn://`·`wxsclient://` 외부 앱 호출, 공지 팝업, 문서등록대장 검색) | [references/ego-lite.md](references/ego-lite.md) |
 | 규칙이 생긴 경위·날짜·변경 이력이 궁금할 때 | [references/cases.md](references/cases.md) |
 | 결재권자·부서 편제가 필요할 때 | 기관별 결재선(결재권자 실명·부서 편제)은 로컬 파일로 관리한다(예: `references/결재선-<학년도>.md`) |
 
