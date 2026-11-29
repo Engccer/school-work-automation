@@ -113,7 +113,7 @@ function BrowserNeeds {
     # --version 은 PowerShell 파이프로 받으면 비어 있어 cmd 를 거친다
     $ev = (@(cmd /c "`"$($ego.Source)`" --version 2>&1")[0]) -replace '^ego-browser\s*', ''
     $out = & $ego.Source nodejs -e 'const s = await listTaskSpaces(); console.log(''ego-ok:'' + s.length)' 2>&1
-    if ("$out" -match 'ego-ok:') { Report 'OK' "ego lite 브라우저($ev)" 'k-edufine-automation은 Playwright 대신 쓸 수 있다(references/ego-lite.md). 나머지 업무포털 스킬은 Playwright 도구가 필요하다' }
+    if ("$out" -match 'ego-ok:') { Report 'OK' "ego lite 브라우저($ev)" '나이스·K-에듀파인·교데통·e알리미를 Playwright 대신 쓸 수 있다(조회 실측, k-edufine-automation/references/ego-lite.md). 입력·제출 절차는 Playwright 기준이다' }
     else { Report '확인' "ego lite 브라우저($ev)" 'CLI는 있으나 앱에 연결되지 않았다. ego lite를 실행한 뒤 다시 점검' }
   }
   # 개발자 도구를 막는 정책이 걸리면 확장도 탭에 붙지 못한다. 클라우드 관리 정책은 레지스트리에 없어 개발자 도구를 열어 본다
