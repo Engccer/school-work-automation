@@ -2,9 +2,9 @@
 name: neis-automation
 license: MIT
 description: >-
-  소속 교육청 업무포털 인증서 로그인 뒤 4세대 나이스(서울 예: sen.neis.go.kr) 화면 업무를 브라우저 자동화(기본 Playwright)로 처리하고, 나이스 대국민서비스를 거친 정부24 교육제증명 발급도 맡는다. 다음 요청에 사용한다. (1) 나이스 접속·업무포털 진입, 학교 밖 EVPN 원격 접속 (2) 복무·결재: 근무상황(육아시간·근무시간면제·연가·조퇴) 신청, 출장 신청, 외부강의 신고 등록·현황 조회, 상신함 결재 내역 추출, "지난번과 같은 조건으로 올려 줘" (3) 성적: 정기고사 OMR 일괄채점, 문항별 정답률·학년 통계 조회, 학기 시작 선행작업(성취기준·수행평가 영역·반영비율 등록), 수행평가 성적을 양식 CSV로 일괄업로드·강의실별 일람표 출력 (4) 학생부 화면 입력: 교과 세특을 한두 명 화면에서 직접 입력(전출생 등), 과목별 독서활동, 동아리 이수시간 확인·특기사항 입력 (5) 월 급여명세서(나의지급명세서) 내려받기 (6) 재직증명서 등 교육제증명 발급 (7) 나이스광장 질의등록 (8) 연수 이력·직무연수 이수 시간 조회("연수 몇 시간 등재됐는지 봐 줘", 정량평가 45시간 확인). 세특 문안 작성과 반 전체 세특양식 CSV 기입은 이 스킬의 범위 밖이고, K-에듀파인 공문은 k-edufine-automation, 교데통 제출은 kyodetong-submit이 맡는다. NEIS, Seoul education portal, leave request, business trip, outside lecture report, payslip, certificate of employment, OMR grading, item analysis, performance assessment bulk upload.
+  소속 교육청 업무포털 인증서 로그인 뒤 4세대 나이스(서울 예: sen.neis.go.kr) 화면 업무를 브라우저 자동화(기본 Playwright)로 처리하고, 나이스 대국민서비스를 거친 정부24 교육제증명 발급도 맡는다. 다음 요청에 사용한다. (1) 나이스 접속·업무포털 진입, 학교 밖 EVPN 원격 접속 (2) 복무·결재: 근무상황(육아시간·근무시간면제·연가·조퇴) 신청, 출장 신청, 외부강의 신고 등록·현황 조회, 상신함 결재 내역 추출, "지난번과 같은 조건으로 올려 줘" (3) 성적: 정기고사 OMR 일괄채점, 문항별 정답률·학년 통계 조회, 학기 시작 선행작업(성취기준·수행평가 영역·반영비율 등록), 수행평가 성적을 양식 CSV로 일괄업로드·강의실별 일람표 출력 (4) 학생부 화면 입력: 교과 세특을 한두 명 화면에서 직접 입력(전출생 등)하거나 반 전체 CSV로 업로드, 과목별 독서활동, 동아리 이수시간 확인·특기사항 입력 (5) 월 급여명세서(나의지급명세서) 내려받기 (6) 재직증명서 등 교육제증명 발급 (7) 나이스광장 질의등록 (8) 연수 이력·직무연수 이수 시간 조회("연수 몇 시간 등재됐는지 봐 줘", 정량평가 45시간 확인). 세특 문안 작성과 반 전체 세특양식 CSV 기입은 이 스킬의 범위 밖이고, K-에듀파인 공문은 k-edufine-automation, 교데통 제출은 kyodetong-submit이 맡는다. NEIS, Seoul education portal, leave request, business trip, outside lecture report, payslip, certificate of employment, OMR grading, item analysis, performance assessment bulk upload.
 metadata:
-  version: "2.16.1"
+  version: "2.20.0"
 ---
 
 # 나이스 업무 자동화 (업무포털 → 나이스 진입)
@@ -134,7 +134,7 @@ metadata:
 | 연수 이력·직무연수 이수 시간 조회(정량평가 전문성개발 45시간 확인 등) | [references/연수이력-조회.md](references/연수이력-조회.md) |
 | 급여명세서(지급명세서) 내려받기 | [references/급여명세서.md](references/급여명세서.md) |
 | 재직증명서 등 교육제증명 발급(정부24, 업무포털 불필요) | [references/교육제증명-정부24.md](references/교육제증명-정부24.md) |
-| 교과 세특 입력(과목별세부능력및특기사항) | [references/교과-세특.md](references/교과-세특.md) |
+| 교과 세특 입력·반 전체 CSV 업로드(과목별세부능력및특기사항) | [references/교과-세특.md](references/교과-세특.md) |
 | 나이스광장 질의등록·나이스 업무 FAQ | [references/나이스광장-지원.md](references/나이스광장-지원.md) |
 | Playwright 로그인·진입·조작, 도구 이름 대응표, 확장을 쓸지 판단(K-에듀파인·교데통 공통) | [references/playwright.md](references/playwright.md) |
 
@@ -219,10 +219,13 @@ metadata:
      화면 밖 행 요소는 `getBoundingClientRect()`가 0이라 `scrollIntoView`도 통하지 않는다.
      창 크기 조정으로 창을 키워도 뷰포트가 그대로인 경우가 있어 행을 더 보려고 화면을 키우는 데
      기대지 말 것. → 사례
-- **확인·완료 다이얼로그**: 나이스의 확인 창("저장하시겠습니까?" 등)과 완료 알림은 **클릭 후
-  3~15초 늦게 뜬다.** 화면이 그대로면 대기 → 재스크린샷을 2회 반복한 뒤에야 실패로 판단한다.
-  알림이 뜨기 전에 다른 버튼을 누르면 그 클릭이 알림에 먹혀 무시된다. → 사례
-  버튼은 이 순서로 누른다.
+- **확인·완료 다이얼로그**: Playwright에서는 **`scripts/confirm_chain.js`로 창이 뜨는 즉시 이어 누른다**
+  ([references/playwright.md](references/playwright.md) 9번). 고정 시간을 기다리거나 창마다 스크린샷을 찍지 않는다.
+  창은 대개 0.5초 안에 뜨지만 서버 처리가 긴 화면은 더 걸릴 수 있어 한도는 30초로 둔다.
+  한 문구만 기다리면 다른 창(부재중 안내 등)이 먼저 떴을 때 한도까지 헛돈다. → 사례
+  알림이 뜨기 전에 다른 버튼을 누르면 그 클릭이 알림에 먹혀 무시된다.
+  확장으로 작업하거나 스크립트가 멈춰 손으로 누를 때는, 화면이 그대로여도 대기 → 재스크린샷을 2회
+  반복한 뒤에야 실패로 판단하고, 버튼은 이 순서로 누른다.
   1. 최신 스크린샷 좌표로 클릭. 뜬 직후 위치가 한 번 옮겨지는 창은 JS로 보이는 `확인` 요소의
      `getBoundingClientRect()` 중심을 구해 아래 「좌표 환산」으로 바꿔 누른다.
   2. 좌표가 안 먹으면 JS로 보이는 요소 중 `textContent.trim()==='확인'`인 버튼을 찾아 `click()`.

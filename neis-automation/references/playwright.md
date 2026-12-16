@@ -84,7 +84,17 @@ DevTools 사용을 차단했습니다"가 뜨면 확정이다. 탭·크롬 재�
    살아 있으면 `Browser is already in use for … mcp-chrome-…` 오류가 난다. 크롬 프로세스의 명령줄에서
    `--user-data-dir`를 보고 부모 `node`(`@playwright/mcp`) → 에이전트 프로세스를 거슬러 올라가 어느 세션 것인지
    확인한다. 그 창을 닫을지는 사용자에게 묻는다.
-2. **업무 시스템 진입**: 로그인 직후 업무포털 탭에서 먼저 `page.setViewportSize({width: 1600, height: 950})`를
+2. **업무 시스템 진입 · `scripts/open_screen.js`로 한 번에 한다.** 업무포털 탭을 찾아 공지를 닫고, 새 탭으로 들어가고,
+   업무 시스템의 공지까지 닫은 뒤 메뉴를 눌러 목록을 읽어 온다. 이미 열린 탭의 세션이 3분 이상 남아 있으면 그대로 쓴다.
+   작업 폴더에서 설정을 끼워 넣어 파일을 만들고, 그 경로를 `browser_run_code_unsafe`의 `filename`에 준다(아래 스크립트 모두 같은 방식).
+   ```bash
+   S=<나이스 스킬 폴더>/scripts
+   python "$S/pw_build.py" "$S/open_screen.js" '{"system":"나이스","menu":["복무","개인근무상황관리"],"grid":"근무상황목록"}'
+   # → .playwright-mcp/open_screen.js
+   ```
+   K-에듀파인은 `{"system":"K-에듀파인","menu":["결재","결재대기"]}`, 교데통 제출자료는 교데통 스킬의 `edmgr_list.js`다.
+   `status`가 `ok`면 `rows`를 쓴다. `login-needed`면 1번 로그인부터, 그 밖의 값이면 화면을 찍어 본다.
+   스크립트가 멈췄을 때의 손 절차: 로그인 직후 업무포털 탭에서 먼저 `page.setViewportSize({width: 1600, height: 950})`를
    하고 공지 팝업을 [전체닫기]로 닫는다. 기본 뷰포트(약 1040폭)에서는 팝업이 상단 메뉴를 덮는다. → 사례
    상단 메뉴([나이스]·[K-에듀파인]·[교데통])는 새 탭으로 열리므로
    `browser_run_code_unsafe`에서 이벤트 대기와 클릭을 함께 건다.
@@ -125,7 +135,8 @@ DevTools 사용을 차단했습니다"가 뜨면 확정이다. 탭·크롬 재�
    돌려주지만 **남은 코드는 뒤에서 계속 돈다**. 이 상태에서는 `browser_evaluate`도 거부된다.
    그러니 여러 파일을 반복문 하나로 올리지 않는다. → 사례
    1. 창을 띄우는 클릭까지만 한 `run_code`에 넣는다.
-   2. `browser_file_upload`로 파일 **하나**를 넣는다.
+   2. `browser_file_upload`로 파일 **하나**를 넣는다. 작업 폴더 밖 경로는 `outside allowed roots`로 거부되니
+      (대기 상태는 유지된다) 올릴 파일을 `.playwright-mcp/`에 복사해 넣고, 끝나면 8번에서 함께 지운다.
    3. 별도 호출로 미리보기를 대조하고 저장한다. 다음 파일은 1부터 되풀이한다.
    잘못 뜬 창은 `browser_file_upload`를 경로 없이 불러 취소한다.
    **다운로드**: 클릭 전에 `page.waitForEvent('download')`를 걸고 `download.saveAs(경로)`로 옮긴다.
@@ -140,6 +151,26 @@ DevTools 사용을 차단했습니다"가 뜨면 확정이다. 탭·크롬 재�
    콘솔 로그·다운로드 사본이 쌓인다. 작업 폴더가 동기화 폴더 안이면 그대로 동기화되므로
    **작업이 끝나면 폴더째 지운다**(드라이브의 `desktop.ini`는 남겨도 된다). Playwright 크롬 창은 업무포털 세션이 살아 있으니 사용자에게
    닫아도 된다고 알린다.
+
+9. **확인·알림 창 이어 누르기**: `scripts/confirm_chain.js`. 시작 버튼을 누르고, 뜨는 창마다 문구를 읽어
+   허용한 것만 [확인]하고, 끝나면 목록 행까지 확인한다. 허용하지 않은 창이면 누르지 않고 문구를 돌려준다.
+   1. 설정을 JSON 파일로 써 두고 `pw_build.py`로 끼워 넣는다. 나이스 탭은 스스로 찾는다. 상신 예:
+      ```bash
+      python "$S/pw_build.py" "$S/confirm_chain.js" "$(cat 설정.json)"
+      # {"start":"상신","press":["^상신하겠습니까\\?$"],"done":"^상신을 완료하였습니다\\.?$","expect":["육아시간","2026-01-05 08:30","상신(진행)"]}
+      ```
+   2. 나이스가 아닌 화면이면 스크립트를 `.playwright-mcp/`에 복사하고, 그 탭을 고른 뒤 `browser_evaluate`로
+      `window.__neisChain`에 같은 설정을 넣는다.
+      `expect`는 방금 올린 건만 맞도록 유형·시작 일시·상태를 함께 적는다. 저장처럼 목록 확인이 필요 없으면 뺀다.
+   3. `browser_run_code_unsafe`에 `filename: ".playwright-mcp/confirm_chain.js"`를 준다.
+   4. `status`를 본다. `done`이면 `row`로 결과를 보고한다. `unexpected`는 누르지 않은 창의 문구(`text`)를
+      읽고 판단한다. 계속해도 되는 창이면 `start`를 빼고 그 문구를 `press`에 더해 1회 다시 실행한다.
+      `timeout`·`not-closed`·`done-row-missing`이면 **다시 누르지 말고** 화면과 목록부터 확인한다(이중 상신 방지).
+   - 문구는 `^…$`로 좁게 적는다. 같은 설정으로 만든 파일을 같은 화면에서 다시 돌리면 `already-run`으로 멈춘다(이중 상신 방지).
+     `window.__neisChain`은 한 번 읽으면 지워지므로 실행할 때마다 새로 넣는다.
+   - 이 스크립트는 사용자 확인(확인 ②)을 대신하지 않는다. 확인을 받은 뒤에만 돌린다.
+   - 화면 전환도 같은 원칙으로 기다린다. `waitForTimeout(5000)` 같은 고정 대기 대신 다음 화면의 글자나
+     입력값이 나타날 때까지 0.1초 간격으로 살핀다. → 사례
 
 ## 업무 파일의 도구 이름 바꿔 읽기
 

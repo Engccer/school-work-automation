@@ -67,6 +67,8 @@
 - **페이지 버튼(LOGIN·Run VPN·Close 등)이 CDP 합성 클릭에 반응하지 않는다.**
   페이지 JS 실행으로 `element.click()`을 직접 호출해야 한다(버튼 id: `loginButton`,
   `runVpnBtn2`, `closeBtn` 등).
+- **새 Playwright 크롬에서는 클라이언트가 실행 중이어도 설치·실행이 모두 No로 나온다.** `https://evpn.sen.go.kr`에도
+  [playwright.md](playwright.md) 1번의 세 권한을 주고 새로고침하면 Yes로 바뀐다. 웹 로그인 전에 해 둔다. → 사례
 - **상태 표시 "Installed No"는 미설치 확정이 아니다.** 클라이언트가 설치돼 있어도 실행 중이
   아니면 No로 표시된다. `C:\ProgramData\AXGATE\AXGATE VPN Client\Bin\AxgateVpnClient.exe`를
   실행하면 Installed/Running이 Yes로 바뀐다. 단일 인스턴스라 재실행해도 창이 다시 뜨지 않으며,
