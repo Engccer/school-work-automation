@@ -4,7 +4,7 @@ license: MIT
 description: >-
   서울 업무포털을 거쳐 K-에듀파인(klef.sen.go.kr)의 공문 업무를 자동화한다. 목록은 브라우저 자동화(기본 Playwright)로, 결재·기안 문서 창(WXSClient)은 PowerShell MSHTML 브리지와 실제 마우스 클릭으로 다룬다. 다음 요청에 사용한다. (1) 결재대기 공문 확인·판독, 접수 공문 본문·첨부 PC저장, 과제카드 지정·문서처리(접수) (2) 새 공문 기안·결재올림(상신): 내부결재, 대외시행 자동발송, 겸직허가 신청 등. "공문 올려 줘", "기안해 줘", "결재 올려 줘" (3) 문서등록대장에서 선례·발송 정보 찾기 (4) 기록물관리 점검 등에 따른 완료 문서 대국민공개여부(공개구분) 수정 (5) HwpODTpatch 보안 프로그램 설치 alert 반복, K-에듀파인 사용자지원서비스 질의. 교데통 자료 제출(전자결재 연계기안 포함)은 kyodetong-submit, 나이스 복무·출장 상신은 neis-automation이 맡는다. K-Edufine, official document, e-approval, drafting, document registry, WXSClient, MSHTML.
 metadata:
-  version: "5.9.2"
+  version: "5.12.0"
 ---
 
 # K-에듀파인 업무 자동화 (업무포털 → K-에듀파인 → 결재대기·기안)
@@ -24,7 +24,8 @@ metadata:
   - `scripts/mshtml_dom.ps1` · **제목 부분일치 범용판.** 기안 창과 모든 MSHTML 대화상자는
     제목이 달라 `kyul_dom.ps1` 로는 못 잡으므로 이걸 쓴다
 - **팝업 내부 조작**: **실제 마우스 클릭** (`scripts/click_screen.ps1`)
-  · 수신자지정·결재경로설정 같은 선택 팝업은 스크립트로 상태를 못 바꾼다(기안 10단계)
+  · 수신자지정·결재경로설정 같은 선택 팝업은 스크립트로 상태를 못 바꾼다(기안 10단계). `draft_doc.ps1`은 위치만
+    DOM 에서 읽어 실제 마우스로 누른다
 
 창은 두 종류로 부른다. **MSHTML 대화상자**는 `Internet Explorer_TridentDlgFrame` 클래스에
 제목이 `… -- 웹 페이지 대화 상자` 인 팝업(파일저장·문서저장·과제카드·결재경로·임시저장 등)이고
@@ -36,6 +37,9 @@ metadata:
 
 | 스크립트 | 용도 |
 |---|---|
+| `scripts/receive_doc.ps1` | **접수 공문의 기본 경로.** `-Action Prepare`: 문서 창 열림 → PC저장 → 본문 출력 → 과제카드, `-Action Process`: 승인 뒤 문서처리. 사용법은 접수처리.md 「한 번에 처리하기」 |
+| `scripts/draft_doc.ps1` | **새 기안의 기본 경로.** `-Action Fill`: 제목·본문·공개구분·첨부·과제카드·수신자·결재경로를 채우고 대조, `Check`: 대조만, `Submit`: 승인 뒤 결재올림. 사용법은 기안.md 「한 번에 처리하기」 |
+| `scripts/kedu_common.ps1` | `receive_doc.ps1`·`draft_doc.ps1` 공통 함수(직접 실행하지 않음). 고치면 두 시험을 모두 돌린다 |
 | `scripts/click_screen.ps1` | 창을 앞으로 올리고 **창 기준 상대좌표**에 실제 마우스 클릭 |
 | `scripts/capture.ps1` | 창을 PNG 로 캡처(PrintWindow → CopyFromScreen 폴백). `-Out` 을 생략하면 `%TEMP%\kedufine-capture\<시각>.png` 에 저장하고 `SAVED=` 로 경로를 출력한다(`-Out` 을 주면 그 폴더가 미리 있어야 한다). 좌표는 이 이미지 좌표 = `click_screen.ps1` 의 `-X/-Y` |
 | `scripts/dlg.ps1` | Win32 메시지 창(#32770) 자식 컨트롤 덤프 / `-Click <id>` 로 `WM_COMMAND` 버튼 클릭 |
