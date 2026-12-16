@@ -33,6 +33,13 @@ class ParseAttachments(unittest.TestCase):
             with self.subTest(raw=raw):
                 self.assertEqual(cm_export.parse_attachments(raw), want)
 
+    def test_sizes_follow_names(self):
+        f = cm_export.attachment_sizes
+        self.assertEqual(f(r"|2|30;10;20|C:\d|a.hwp|0|C:\d|b.jpg|0|"), [10, 20])   # 첫 수는 합계
+        self.assertEqual(f(r"|1|10;10|C:\d|a.hwp|0|"), [10])
+        self.assertEqual(f(r"|2|10;20;|C:\d|a.hwp|0|C:\d|b.jpg|0|"), [])            # 건수와 안 맞으면 크기를 쓰지 않는다
+        self.assertEqual(f(""), [])
+
 
 def make_db(path, corrupt=False):
     if corrupt:

@@ -48,6 +48,16 @@ def parse_attachments(file_path):
     return [name for name in fields[3::3] if name]
 
 
+def attachment_sizes(file_path):
+    """첨부별 바이트 수. 크기 칸은 '합계;첫째;둘째;…' 꼴이다. 건수와 안 맞으면 빈 목록."""
+    names = parse_attachments(file_path)
+    fields = (file_path or "").split("|")
+    if not names or len(fields) < 3:
+        return []
+    nums = [int(x) for x in fields[2].split(";") if x.strip().isdigit()]
+    return nums[1:] if len(nums) == len(names) + 1 else []
+
+
 def strip_quote(text, quote_mark):
     """회신에 따라붙은 원문 인용을 잘라 내고 실제로 쓴 부분만 남긴다.
 
@@ -72,6 +82,7 @@ def main():
     ap.add_argument("--quote-mark", default="님이 보낸글",
                     help="인용 시작 표시. 이 앞부분만 '회신내용'으로 담는다")
     ap.add_argument("--full", action="store_true", help="인용문까지 통째로 담기")
+    ap.add_argument("--attachments", action="store_true", help="첨부가 있는 메시지의 파일명·크기만 JSON으로 표준출력(본문 없음)")
     ap.add_argument("--format", choices=["csv", "json"], default="csv")
     ap.add_argument("--out", help="출력 파일(생략 시 표준출력)")
     a = ap.parse_args()
@@ -108,6 +119,8 @@ def main():
                     "일시": r["When_"],
                     "제목": r["Title"],
                     "첨부": "; ".join(parse_attachments(r["FilePath"])),
+                    "첨부목록": parse_attachments(r["FilePath"]),
+                    "첨부크기": attachment_sizes(r["FilePath"]),
                     "내용": (text if a.full else strip_quote(text, a.quote_mark)).strip(),
                 })
         finally:
@@ -120,7 +133,10 @@ def main():
         if os.path.exists(tmp):
             sys.stderr.write("경고: DB 사본을 지우지 못했습니다. 직접 지우세요: %s\n" % tmp)
 
-    if a.format == "json":
+    if a.attachments:
+        out = json.dumps([{k: r[k] for k in ("상대", "일시", "첨부목록", "첨부크기")} for r in rows if r["첨부목록"]], ensure_ascii=False)
+        io.open(sys.stdout.fileno(), "w", encoding="utf-8", closefd=False).write(out)
+    elif a.format == "json":
         out = json.dumps(rows, ensure_ascii=False, indent=2)
         if a.out:
             io.open(a.out, "w", encoding="utf-8").write(out)
@@ -131,7 +147,7 @@ def main():
         # 한글이 터미널에서 깨지므로 파일 출력을 기본으로 삼는 편이 낫다(BOM = 엑셀 호환).
         f = (io.open(a.out, "w", encoding="utf-8-sig", newline="") if a.out
              else io.open(sys.stdout.fileno(), "w", encoding="utf-8", newline="", closefd=False))
-        w = csv.DictWriter(f, fieldnames=cols)
+        w = csv.DictWriter(f, fieldnames=cols, extrasaction="ignore")
         w.writeheader()
         w.writerows(rows)
         if a.out:

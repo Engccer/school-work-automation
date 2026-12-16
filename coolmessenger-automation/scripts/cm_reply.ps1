@@ -34,6 +34,7 @@ function Save-CMShot {
 }
 
 $mw = Open-CMArchive
+$null = Set-CMArchiveTab -MsgWin $mw -Tab '받은메시지'     # 관리함은 마지막 탭을 기억한다
 $list = Find-CMControl -Parent $mw -Class 'SysListView32' -TextLike '메시지 리스트*'
 $row = (Read-CMList -List $list -Cols 4 -Max 60).Rows |
        Where-Object { $_.C0 -like "$Sender*" } | Select-Object -First 1

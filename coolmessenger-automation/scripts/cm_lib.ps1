@@ -86,12 +86,17 @@ function Open-CMArchive {
     $archive = Find-CMWindow -TitlePattern '^메시지 관리함$'
     if ($archive -ne [IntPtr]::Zero) { return $archive }
 
+    # 광고 팝업이 맨 앞에 있으면 관리함 열기 버튼이 먹지 않는다(2026-11-25 실측).
+    $null = Close-CMAdPopups
+
     # 수신 알림 창이 떠 있으면 닫는다(관리함과 목록이 다르다).
     $popup = Find-CMWindow -TitlePattern '안읽은 메시지'
     if ($popup -ne [IntPtr]::Zero) {
+        # 안 읽은 메시지가 남아 있으면 진짜 관리함도 이 제목이다. 목록이 길면 관리함이니 그대로 쓴다.
+        if ((Get-CMListCount -MsgWin $popup) -ge 30) { return $popup }
         $null = Set-CMActive -Hwnd $popup
         $btn = Find-CMControl -Parent $popup -Class 'Button' -TextLike '닫기*'
-        if ($btn -ne [IntPtr]::Zero) { [void][CM]::Msg($btn, 0x00F5, [IntPtr]0, [IntPtr]0); Start-Sleep -Seconds 2 }
+        if ($btn -ne [IntPtr]::Zero) { [void][CM]::Msg($btn, 0x00F5, [IntPtr]0, [IntPtr]0); $null = Wait-CMClosed -Hwnd $popup -TimeoutMs 2000 }
     }
     $main = Find-CMWindow -TitlePattern '^COOLMESSENGER$'
     if ($main -eq [IntPtr]::Zero) { throw '쿨메신저 메인 창을 찾지 못했습니다.' }
@@ -99,12 +104,77 @@ function Open-CMArchive {
     $open = Find-CMControl -Parent $main -Class 'Button' -TextLike '메시지관리함 열기*'
     [void][CM]::Msg($open, 0x00F5, [IntPtr]0, [IntPtr]0)
     $deadline = (Get-Date).AddSeconds($TimeoutSec)
+    $filtered = $false
     do {
-        Start-Sleep -Milliseconds 500
+        Start-Sleep -Milliseconds 200
         $archive = Find-CMWindow -TitlePattern '^메시지 관리함$'
         if ($archive -ne [IntPtr]::Zero) { return $archive }
+        # 관리함 목록 필터가 '안읽은 메시지'면 관리함 제목이 'N개의 안읽은 메시지'로 뜬다(수신 알림 창과 같은 제목).
+        # 버튼을 누른 뒤 이 제목이 뜨면 필터를 '전체 메시지'로 바꿔 제목을 '메시지 관리함'으로 돌린다.
+        $unread = Find-CMWindow -TitlePattern '\d+개의 안읽은 메시지$'
+        if ($unread -ne [IntPtr]::Zero) {
+            if (-not $filtered) { $filtered = $true; if (Set-CMFilterAll -MsgWin $unread) { continue } }
+            # 필터가 이미 '전체 메시지'여도 안 읽은 메시지가 남아 있으면 제목이 'N개의 안읽은 메시지'로 남는다
+            # (2026-11-25 오후 실측, 목록 1000건). 수신 알림 창은 몇 건뿐이므로 목록 길이로 가른다.
+            if ((Get-CMListCount -MsgWin $unread) -ge 30) { return $unread }
+        }
     } while ((Get-Date) -lt $deadline)
     throw "메시지 관리함이 ${TimeoutSec}초 안에 열리지 않았습니다."
+}
+
+function Set-CMArchiveTab {
+    <#  관리함 탭을 '받은메시지'·'보낸메시지' 중 하나로 바꾼다. 관리함은 마지막 탭을 기억하므로
+        받은 메시지를 다루는 스크립트는 열자마자 '받은메시지'로 돌린다. 보낸메시지 탭인 채로 첨부 저장을
+        돌리면 보낸 목록을 받은 목록으로 읽어 엉뚱한 행을 집는다(2026-12-10 실측). 탭 버튼이 없으면 $false. #>
+    param([IntPtr]$MsgWin, [ValidateSet('받은메시지', '보낸메시지')][string]$Tab = '받은메시지')
+    $btn = Find-CMControl -Parent $MsgWin -Class 'Button' -TextLike $Tab
+    if ($btn -eq [IntPtr]::Zero) { return $false }
+    [void][CM]::Msg($btn, 0x00F5, [IntPtr]0, [IntPtr]0)     # 목록이 바뀐 뒤에 돌아온다(약 0.35초 실측)
+    Start-Sleep -Milliseconds 200
+    return $true
+}
+
+function Get-CMListCount {
+    <#  창 안 '메시지 리스트' 목록의 행 수. 목록이 없으면 0. #>
+    param([IntPtr]$MsgWin)
+    $list = Find-CMControl -Parent $MsgWin -Class 'SysListView32' -TextLike '메시지 리스트*'
+    if ($list -eq [IntPtr]::Zero) { return 0 }
+    return [int][CM]::Msg($list, 0x1004, [IntPtr]0, [IntPtr]0)
+}
+
+function Close-CMAdPopups {
+    <#  쿨메신저 광고 팝업('크리스마스부터…' 등)을 닫는다. 표지는 자식 버튼 '오늘 하루 이창 보지 않기'다.
+        맨 앞에 남아 있으면 관리함 열기 등 버튼 클릭이 조용히 먹지 않는다. 닫은 개수를 돌려준다. #>
+    $n = 0
+    try { $tops = [CM]::Tops([uint32](Get-CMPid)) } catch { return 0 }
+    foreach ($t in $tops) {
+        if (-not [CM]::IsWindowVisible($t) -or [CM]::Cls($t) -ne '#32770') { continue }
+        $ad = Find-CMControl -Parent $t -Class 'Button' -TextLike '*오늘 하루 이창 보지 않기*'
+        if ($ad -ne [IntPtr]::Zero) { [void][CM]::PostMessage($t, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero); $n++ }
+    }
+    if ($n) { Start-Sleep -Seconds 1 }
+    return $n
+}
+
+function Set-CMFilterAll {
+    <#  관리함 목록 필터를 '전체 메시지'로 바꾼다. 필터 버튼 글자가 현재 필터 이름이다('안읽은 메시지' 등).
+        드롭다운은 커스텀 팝업 CMenuEx라 실제 마우스로 버튼을 누르고, 첫 항목 '전체 메시지'(팝업 위에서 약 17px)를
+        다시 누른 뒤 남는 팝업 창을 WM_CLOSE로 닫는다(2026-11-25 실측, 팝업 높이 190px에 7항목). #>
+    param([IntPtr]$MsgWin)
+    $btn = Find-CMControl -Parent $MsgWin -Class 'Button' -TextLike '안읽은 메시지'
+    if ($btn -eq [IntPtr]::Zero) { return $false }
+    $null = Set-CMActive -Hwnd $MsgWin
+    $r = New-Object CM+RECT; [void][CM]::GetWindowRect($btn, [ref]$r)
+    Invoke-CMClick -X ([int](($r.L + $r.R) / 2)) -Y ([int](($r.T + $r.B) / 2))
+    Start-Sleep -Milliseconds 800
+    $menu = Find-CMWindow -TitlePattern '^CMenuEx$'
+    if ($menu -eq [IntPtr]::Zero) { return $false }
+    $m = New-Object CM+RECT; [void][CM]::GetWindowRect($menu, [ref]$m)
+    Invoke-CMClick -X ([int](($m.L + $m.R) / 2)) -Y ($m.T + 17)
+    Start-Sleep -Milliseconds 800
+    $menu = Find-CMWindow -TitlePattern '^CMenuEx$'
+    if ($menu -ne [IntPtr]::Zero) { [void][CM]::PostMessage($menu, 0x0010, [IntPtr]::Zero, [IntPtr]::Zero) }
+    return $true
 }
 
 function Get-CMSendNotice {
@@ -140,13 +210,16 @@ function Set-CMActive {
         ALT를 눌렀다 떼면 시스템이 사용자 조작으로 간주해 통과된다.
         실제 마우스 클릭을 쓰려면 이 활성화가 선행되어야 한다. #>
     param([IntPtr]$Hwnd, [int]$Tries = 3)
+    if (-not [CM]::IsIconic($Hwnd) -and [CM]::GetForegroundWindow() -eq $Hwnd) { return $true }
     for ($i = 0; $i -lt $Tries; $i++) {
         if ([CM]::IsIconic($Hwnd)) { [void][CM]::ShowWindow($Hwnd, 9) }
         [CM]::keybd_event(0x12, 0, 0, [IntPtr]::Zero)
         [void][CM]::SetForegroundWindow($Hwnd)
         [CM]::keybd_event(0x12, 0, 2, [IntPtr]::Zero)
-        Start-Sleep -Milliseconds 500
-        if ([CM]::GetForegroundWindow() -eq $Hwnd) { return $true }
+        for ($k = 0; $k -lt 10; $k++) {
+            Start-Sleep -Milliseconds 50
+            if ([CM]::GetForegroundWindow() -eq $Hwnd) { Start-Sleep -Milliseconds 150; return $true }   # 앞으로 온 뒤 그려질 틈
+        }
     }
     return $false
 }
@@ -208,6 +281,7 @@ function Get-CMRowPoint {
     <# 목록 행의 화면 좌표. 행이 추가되면 인덱스가 밀리므로 클릭 직전에 다시 구한다. #>
     param([IntPtr]$List, [int]$Index)
     $LVM_GETITEMRECT = 0x100E
+    [void][CM]::Msg($List, 0x1013, [IntPtr]$Index, [IntPtr]0)      # LVM_ENSUREVISIBLE. 화면 밖 행의 좌표는 목록을 벗어난다
     $hProc = [CM]::OpenProcess(0x0438, $false, [uint32](Get-CMPid))
     $rem = [CM]::VirtualAllocEx($hProc, [IntPtr]::Zero, [UIntPtr]64, 0x3000, 4)
     $b = New-Object byte[] 16
@@ -229,19 +303,41 @@ function Get-CMRowPoint {
 function Select-CMMessage {
     <#  목록에서 행을 실제 마우스로 눌러 미리보기까지 바꾼다.
         LVM_SETITEMSTATE로 선택만 바꾸면 선택 표시는 옮겨가도 미리보기는
-        그대로라, 첨부 저장이 엉뚱한 메시지에 적용된다. 반드시 클릭해야 한다. #>
-    param([IntPtr]$MsgWin, [IntPtr]$List, [string]$ExpectSender, [int]$Index, [int]$Tries = 4)
+        그대로라, 첨부 저장이 엉뚱한 메시지에 적용된다. 반드시 클릭해야 한다.
+        같은 사람이 여러 통 보냈으면 보낸사람만으로는 가릴 수 없으므로 -ExpectFile(첨부파일명)도 준다. #>
+    param([IntPtr]$MsgWin, [IntPtr]$List, [string]$ExpectSender, [int]$Index, [int]$Tries = 4, [string]$ExpectFile)
     for ($t = 1; $t -le $Tries; $t++) {
         $null = Set-CMActive -Hwnd $MsgWin
         $p = Get-CMRowPoint -List $List -Index $Index
+        if ([CM]::WindowFromPoint($p) -ne $List) { Start-Sleep -Milliseconds 300; continue }   # 다른 창이 가렸거나 목록 밖
         Invoke-CMClick -X $p.X -Y $p.Y
-        Start-Sleep -Milliseconds 1200
-        if ((Get-CMShownSender -MsgWin $MsgWin) -eq $ExpectSender) { return $true }
+        # 파일명까지 확인하면 바뀌는 즉시, 보낸사람만 알면 예전 화면일 수 있어 1.2초를 채우고 본다
+        if (-not $ExpectFile) { Start-Sleep -Milliseconds 1200 }
+        $sw = [Diagnostics.Stopwatch]::StartNew()
+        do {
+            if ((Get-CMShownSender -MsgWin $MsgWin) -eq $ExpectSender -and (-not $ExpectFile -or (Test-CMShownFile -MsgWin $MsgWin -File $ExpectFile))) { return $true }
+            Start-Sleep -Milliseconds 100
+        } while ($ExpectFile -and $sw.ElapsedMilliseconds -lt 3000)
     }
     return $false
 }
 
+function Test-CMShownFile {
+    <# 미리보기 첨부 칸에 '<파일명> (18 KB)' 글자가 보이는지. #>
+    param([IntPtr]$MsgWin, [string]$File)
+    foreach ($c in [CM]::Kids($MsgWin)) { if ([CM]::IsWindowVisible($c) -and [CM]::Txt($c).StartsWith("$File (")) { return $true } }
+    return $false
+}
+
 # ------------------------------------------------------------------ 대화상자
+function Wait-CMClosed {
+    <# 창이 사라지면 바로 $true, 제한 시간까지 남아 있으면 $false. #>
+    param([IntPtr]$Hwnd, [int]$TimeoutMs = 2000)
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    while ([CM]::IsWindow($Hwnd)) { if ($sw.ElapsedMilliseconds -gt $TimeoutMs) { return $false }; Start-Sleep -Milliseconds 100 }
+    return $true
+}
+
 function Close-CMDialog {
     <#  모달 대화상자('파일 다운로드 중' 등)의 버튼은 BM_CLICK을 무시한다. 부모에 WM_COMMAND + 컨트롤 ID를 보내야 한다.
         ID는 창마다 달라 매번 GetDlgCtrlID로 읽는다(확인 1·2·5025 등 제각각). #>
@@ -250,50 +346,55 @@ function Close-CMDialog {
         if ([CM]::Cls($c) -eq 'Button' -and [CM]::Txt($c) -like "*$ButtonText*") {
             $id = [CM]::GetDlgCtrlID($c)
             [void][CM]::PostMessage($Dialog, 0x0111, [IntPtr]$id, $c)
-            Start-Sleep -Seconds 2
-            return -not [CM]::IsWindow($Dialog)
+            return Wait-CMClosed -Hwnd $Dialog -TimeoutMs 2000
         }
     }
     return $false
 }
 
-function Wait-CMDownload {
-    <#  저장 뒤에 뜨는 창 처리. 'OK' / 'DUPLICATE' / 'STALLED'를 돌려준다.
+function Wait-CMSavedFiles {
+    <#  [모든파일 저장] 뒤 파일이 다 들어올 때까지 본다. 반환: @{ State; Found = 파일명→경로 }
+        State: OK / DUPLICATE / STALLED / TIMEOUT
 
-        DUPLICATE: 저장 폴더(DownPath)에 같은 이름 파일이 있으면 '같은 이름을 가진 파일이 이미
-        존재합니다' 창이 떠 전송이 멈춘다. 이 창을 모르면 '파일 다운로드 중'만 찾다가 제한 시간을
-        넘겨 STALLED로 잘못 보고하고, 관리함에서 몇 번을 재시도해도 같은 창이 또 떠 영영 못 받는다.
-        STALLED: 다운로드가 0 bytes에서 멈춘 채 창이 오류 없이 남는 경우(57분 멈춘 적이 있다).
-        관리함(제목 '메시지 관리함')에서 다시 시도한다.
-
-        -Overwrite면 [다시받기]를 눌러 저장 폴더의 같은 이름 파일을 덮어쓴다(미실측 경로).
-        덮어쓰기는 DownPath의 기존 파일을 잃는 조작이라 기본값이 아니다. #>
-    param([int]$TimeoutSec = 25, [switch]$Overwrite)
-    Start-Sleep -Milliseconds 1500      # 창이 뜨기 전에 확인하면 성공으로 오인한다
-    $deadline = (Get-Date).AddSeconds($TimeoutSec)
-    $dlg = [IntPtr]::Zero
-    $idle = 0
-    while ((Get-Date) -lt $deadline) {
-        $dup = Find-CMWindow -TitlePattern '이미 존재'
-        if ($dup -ne [IntPtr]::Zero) {
-            if ($Overwrite) {
-                [void](Close-CMDialog -Dialog $dup -ButtonText '다시받기')
-            } else {
-                [void](Close-CMDialog -Dialog $dup -ButtonText '받기취소')
-                return 'DUPLICATE'
+        저장 폴더 후보만 0.2초마다 보고, DB에 적힌 크기와 같아지는 순간 끝낸다. 크기를 모르면 두 번 연속 같아야 한다.
+        DUPLICATE: 저장 폴더(DownPath)에 같은 이름 파일이 있으면 '같은 이름을 가진 파일이 이미 존재합니다' 창이 떠
+        전송이 멈춘다. 이 창을 모르면 전송멈춤으로 잘못 보고하고 재시도해도 같은 창이 또 뜬다.
+        STALLED: 다운로드 창이 0 bytes에서 멈춘 채 오류 없이 남는 경우(57분 멈춘 적이 있다). 받은 크기가 $StallSec 동안
+        그대로면 [취소]한다. 큰 파일이 늘고 있으면 계속 기다린다.
+        TIMEOUT: 다운로드 창은 끝났는데 $SaveWaitSec 동안 파일이 안 보임(동기화 드라이브는 수십 초 늦기도 한다).
+        -Overwrite면 [다시받기]로 DownPath의 기존 파일을 덮어쓴다(미실측, 기존 파일을 잃으므로 기본값이 아니다). #>
+    param([string[]]$Names, [long[]]$Sizes, [string[]]$Dirs, [hashtable]$Before = @{}, [int]$StallSec = 25, [int]$SaveWaitSec = 45, [switch]$Overwrite)
+    $found = @{}; $last = @{}; $seen = 0L; $sw = [Diagnostics.Stopwatch]::StartNew(); $moved = 0L; $gone = -1L; $dlgSeen = $false
+    while ($true) {
+        $sum = 0L
+        for ($i = 0; $i -lt $Names.Count; $i++) {
+            $n = $Names[$i]; if ($found[$n]) { $sum += $last[$n]; continue }
+            foreach ($d in $Dirs) {
+                $f = Get-Item -LiteralPath (Join-Path $d $n) -ErrorAction SilentlyContinue
+                if (-not $f -or $Before["$($f.FullName)"] -eq "$($f.Length) $($f.LastWriteTimeUtc.Ticks)") { continue }
+                $sum += $f.Length
+                $want = if ($Sizes -and $i -lt $Sizes.Count) { $Sizes[$i] } else { 0 }
+                if (($want -gt 0 -and $f.Length -eq $want) -or ($want -le 0 -and $f.Length -gt 0 -and $last[$n] -eq $f.Length)) { $found[$n] = $f.FullName }
+                $last[$n] = $f.Length; break
             }
         }
+        $dup = Find-CMWindow -TitlePattern '이미 존재'
+        if ($dup -ne [IntPtr]::Zero) {
+            if (-not $Overwrite) { [void](Close-CMDialog -Dialog $dup -ButtonText '받기취소'); return @{ State = 'DUPLICATE'; Found = $found } }
+            [void](Close-CMDialog -Dialog $dup -ButtonText '다시받기')
+        }
         $dlg = Find-CMWindow -TitlePattern '파일 다운로드 중'
-        if ($dlg -eq [IntPtr]::Zero) {
-            # 확인 창이 늦게 뜨기도 해 한 번 더 돌아본 뒤에 끝난 것으로 본다
-            $idle++
-            if ($idle -ge 2) { return 'OK' }
-        } else { $idle = 0 }
-        Start-Sleep -Milliseconds 800
+        if ($dlg -ne [IntPtr]::Zero) { $dlgSeen = $true }
+        if ($found.Count -eq $Names.Count -and $dlg -eq [IntPtr]::Zero) { return @{ State = 'OK'; Found = $found } }
+        $now = $sw.ElapsedMilliseconds
+        if ($sum -ne $seen) { $seen = $sum; $moved = $now }
+        if ($dlg -ne [IntPtr]::Zero) {
+            $gone = -1L
+            if ($now - $moved -gt 1000 * $StallSec) { [void](Close-CMDialog -Dialog $dlg -ButtonText '취소'); return @{ State = 'STALLED'; Found = $found } }
+        } else {
+            if ($gone -lt 0) { $gone = $now }
+            if ($now - [Math]::Max($gone, $moved) -gt 1000 * $SaveWaitSec) { return @{ State = 'TIMEOUT'; Found = $found } }
+        }
+        Start-Sleep -Milliseconds 200
     }
-    if ($dlg -ne [IntPtr]::Zero -and [CM]::IsWindow($dlg)) {
-        [void](Close-CMDialog -Dialog $dlg -ButtonText '취소')
-        return 'STALLED'
-    }
-    return 'OK'
 }
