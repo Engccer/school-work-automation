@@ -189,3 +189,28 @@ public class Mou {
   $r = [Mou]::Click($h, [int]$Matches[1], [int]$Matches[2])
   if ($r -ne 'ok') { Stop-Run 3 "STOP: [$What] 자리가 다른 창에 가려 있어 누르지 않음 ($r)" }
 }
+
+# ---- PC저장: 이미 뜬(또는 곧 뜰) 파일저장 창부터 $TempDir(ASCII 임시 폴더)에 다 받아질 때까지. 폴더 선택 창은 취소하고 경로를 소스에 넣는다
+function Save-FromDialog([string]$TempDir, [int]$SaveSec = 120) {
+  $s1 = Wait-Dialog '^파일저장' 'return typeof fncVerify=="function"&&!!document.getElementById("HWPDISTSAVE01");'
+  $opt = Invoke-Js $s1 'var a=["hwpsave","attsave","HWPDISTSAVE01"],o=[];for(var i=0;i<3;i++)o.push(document.getElementById(a[i]).checked);return o.join();'
+  if ($opt -ne 'true,true,true') { Stop-Run 3 "STOP: 저장 옵션이 기본값이 아님 [$opt]" }
+  Start-Js $s1 'fncVerify();'
+  $f = Wait-Until '폴더 찾아보기' { $w = Find-App '^폴더 찾아보기$'; if ($w.Count) { $w[0] } }
+  [Rcv]::PostMsg($f, 0x111, [IntPtr]2, [IntPtr]::Zero) | Out-Null      # 취소 → 문서저장 창은 살아 있다
+  $null = Wait-Until '폴더 창 닫힘' { -not [Rcv]::Open($f) }
+  $s2 = Wait-Dialog '^문서저장' 'return /취소/.test(document.getElementById("pMsg").innerHTML);'
+  $patch = 'var P=String.fromCharCode(92),D="' + ($TempDir -replace '\\', '/') + '".split("/").join(P+P),s=init.toString(),re=/FileManager\.selectFolderEx\([^)]*\)/;' +
+    'if(!re.test(s))return "NO MATCH";var m=document.getElementById("pMsg"),pi;eval("pi="+s.replace(re,function(){return "\""+D+"\"";}));if(typeof pi!="function")return "NO FUNCTION";' +
+    'm.innerHTML="";setTimeout(function(){try{pi();}catch(e){m.innerHTML="저장 중 오류: "+e.message;}},50);return "ok";'
+  $r = Invoke-Js $s2 $patch; if ($r -ne 'ok') { Stop-Run 3 "STOP: 저장 경로 지정 실패 [$r]" }
+  $null = Wait-Until '저장 완료 문구' { $x = Invoke-Js $s2 'return document.getElementById("pMsg").innerHTML;'; if ($x -match '저장 중 오류|취소하였') { Stop-Run 3 "STOP: $x" }; $x -match '모두 저장하였습니다' } $SaveSec
+  foreach ($d in $s2, $s1) { if ([Rcv]::Open($d)) { $null = Invoke-Js $d 'setTimeout(function(){try{fncClose();}catch(e){}},50);return 1;' }; $null = Wait-Until '저장 창 닫힘' { -not [Rcv]::Open($d) } }
+}
+function Get-OdtText([string]$to) {
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  $z = [IO.Compression.ZipFile]::OpenRead($to)
+  try { $sr = New-Object IO.StreamReader($z.GetEntry('content.xml').Open(), [Text.Encoding]::UTF8); $xml = $sr.ReadToEnd(); $sr.Close() } finally { $z.Dispose() }
+  $xml = [regex]::Replace($xml, '</text:p>|<text:line-break/>', "`n"); $xml = [Net.WebUtility]::HtmlDecode([regex]::Replace($xml, '<[^>]+>', ''))
+  [regex]::Replace($xml, '\s*\n\s*', "`n").Trim()
+}

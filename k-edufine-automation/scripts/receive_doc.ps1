@@ -76,23 +76,9 @@ if ($Dest) {
   New-Item -ItemType Directory -Force $TempDir, $Dest | Out-Null
   if (@(Get-ChildItem -LiteralPath $TempDir -File).Count) { Stop-Run 3 "STOP: 임시 폴더가 비어 있지 않음: $TempDir" }
   Start-Js $doc 'fncSavePC();'
-  $s1 = Wait-Dialog '^파일저장' 'return typeof fncVerify=="function"&&!!document.getElementById("HWPDISTSAVE01");'
-  $opt = Invoke-Js $s1 'var a=["hwpsave","attsave","HWPDISTSAVE01"],o=[];for(var i=0;i<3;i++)o.push(document.getElementById(a[i]).checked);return o.join();'
-  if ($opt -ne 'true,true,true') { Stop-Run 3 "STOP: 저장 옵션이 기본값이 아님 [$opt]" }
-  Start-Js $s1 'fncVerify();'
-  $f = Wait-Until '폴더 찾아보기' { $w = Find-App '^폴더 찾아보기$'; if ($w.Count) { $w[0] } }
-  [Rcv]::PostMsg($f, 0x111, [IntPtr]2, [IntPtr]::Zero) | Out-Null      # 취소 → 문서저장 창은 살아 있다
-  $null = Wait-Until '폴더 창 닫힘' { -not [Rcv]::Open($f) }
-  $s2 = Wait-Dialog '^문서저장' 'return /취소/.test(document.getElementById("pMsg").innerHTML);'
-  $patch = 'var P=String.fromCharCode(92),D="' + ($TempDir -replace '\\', '/') + '".split("/").join(P+P),s=init.toString(),re=/FileManager\.selectFolderEx\([^)]*\)/;' +
-    'if(!re.test(s))return "NO MATCH";var m=document.getElementById("pMsg"),pi;eval("pi="+s.replace(re,function(){return "\""+D+"\"";}));if(typeof pi!="function")return "NO FUNCTION";' +
-    'm.innerHTML="";setTimeout(function(){try{pi();}catch(e){m.innerHTML="저장 중 오류: "+e.message;}},50);return "ok";'
-  $r = Invoke-Js $s2 $patch; if ($r -ne 'ok') { Stop-Run 3 "STOP: 저장 경로 지정 실패 [$r]" }
-  $null = Wait-Until '저장 완료 문구' { $x = Invoke-Js $s2 'return document.getElementById("pMsg").innerHTML;'; if ($x -match '저장 중 오류|취소하였') { Stop-Run 3 "STOP: $x" }; $x -match '모두 저장하였습니다' } 120
-  foreach ($d in $s2, $s1) { if ([Rcv]::Open($d)) { $null = Invoke-Js $d 'setTimeout(function(){try{fncClose();}catch(e){}},50);return 1;' }; $null = Wait-Until '저장 창 닫힘' { -not [Rcv]::Open($d) } }
+  Save-FromDialog $TempDir
   $files = @(Get-ChildItem -LiteralPath $TempDir -File); if (-not $files.Count) { Stop-Run 3 'STOP: 저장된 파일이 없음' }
   Write-Step "저장 $($files.Count)건"
-  Add-Type -AssemblyName System.IO.Compression.FileSystem
   foreach ($x in $files) {
     $to = Join-Path $Dest $x.Name
     if (Test-Path -LiteralPath $to) {
@@ -100,10 +86,7 @@ if ($Dest) {
       Remove-Item -LiteralPath $x.FullName; "이미 있음(같은 내용): $to"
     } else { Move-Item -LiteralPath $x.FullName -Destination $to; "저장: $to ($($x.Length) bytes)" }
     if ($x.Name -match '\(본문\).*\.odt$') {
-      $z = [IO.Compression.ZipFile]::OpenRead($to)
-      try { $sr = New-Object IO.StreamReader($z.GetEntry('content.xml').Open(), [Text.Encoding]::UTF8); $xml = $sr.ReadToEnd(); $sr.Close() } finally { $z.Dispose() }
-      $xml = [regex]::Replace($xml, '</text:p>|<text:line-break/>', "`n"); $xml = [Net.WebUtility]::HtmlDecode([regex]::Replace($xml, '<[^>]+>', ''))
-      '---- 본문'; [regex]::Replace($xml, '\s*\n\s*', "`n").Trim(); '---- 본문 끝'
+      '---- 본문'; Get-OdtText $to; '---- 본문 끝'
     }
   }
   Remove-Item -LiteralPath $TempDir -ErrorAction SilentlyContinue

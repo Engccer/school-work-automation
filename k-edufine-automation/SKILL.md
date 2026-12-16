@@ -2,9 +2,9 @@
 name: k-edufine-automation
 license: MIT
 description: >-
-  서울 업무포털을 거쳐 K-에듀파인(klef.sen.go.kr)의 공문 업무를 자동화한다. 목록은 브라우저 자동화(기본 Playwright)로, 결재·기안 문서 창(WXSClient)은 PowerShell MSHTML 브리지와 실제 마우스 클릭으로 다룬다. 다음 요청에 사용한다. (1) 결재대기 공문 확인·판독, 접수 공문 본문·첨부 PC저장, 과제카드 지정·문서처리(접수) (2) 새 공문 기안·결재올림(상신): 내부결재, 대외시행 자동발송, 겸직허가 신청 등. "공문 올려 줘", "기안해 줘", "결재 올려 줘" (3) 문서등록대장에서 선례·발송 정보 찾기 (4) 기록물관리 점검 등에 따른 완료 문서 대국민공개여부(공개구분) 수정 (5) HwpODTpatch 보안 프로그램 설치 alert 반복, K-에듀파인 사용자지원서비스 질의. 교데통 자료 제출(전자결재 연계기안 포함)은 kyodetong-submit, 나이스 복무·출장 상신은 neis-automation이 맡는다. K-Edufine, official document, e-approval, drafting, document registry, WXSClient, MSHTML.
+  서울 업무포털을 거쳐 K-에듀파인(klef.sen.go.kr)의 공문 업무를 자동화한다. 목록은 브라우저 자동화(기본 Playwright)로, 결재·기안 문서 창(WXSClient)은 PowerShell MSHTML 브리지와 실제 마우스 클릭으로 다룬다. 다음 요청에 사용한다. (1) 결재대기 공문 확인·판독, 접수 공문 본문·첨부 PC저장, 과제카드 지정·문서처리(접수) (2) 새 공문 기안·결재올림(상신): 내부결재, 대외시행 자동발송, 겸직허가 신청 등. "공문 올려 줘", "기안해 줘", "결재 올려 줘" (3) 문서등록대장에서 선례·발송 정보 찾기 (4) 기록물관리 점검 등에 따른 완료 문서 대국민공개여부(공개구분) 수정 (5) 내게 공람된 문서 확인·저장·공람 처리(읽음): "공람 문서 확인해 줘", "공람대기 비워 줘" (6) HwpODTpatch 보안 프로그램 설치 alert 반복, K-에듀파인 사용자지원서비스 질의. 교데통 자료 제출(전자결재 연계기안 포함)은 kyodetong-submit, 나이스 복무·출장 상신은 neis-automation이 맡는다. K-Edufine, official document, e-approval, drafting, document registry, WXSClient, MSHTML.
 metadata:
-  version: "5.12.0"
+  version: "5.13.0"
 ---
 
 # K-에듀파인 업무 자동화 (업무포털 → K-에듀파인 → 결재대기·기안)
@@ -39,7 +39,9 @@ metadata:
 |---|---|
 | `scripts/receive_doc.ps1` | **접수 공문의 기본 경로.** `-Action Prepare`: 문서 창 열림 → PC저장 → 본문 출력 → 과제카드, `-Action Process`: 승인 뒤 문서처리. 사용법은 접수처리.md 「한 번에 처리하기」 |
 | `scripts/draft_doc.ps1` | **새 기안의 기본 경로.** `-Action Fill`: 제목·본문·공개구분·첨부·과제카드·수신자·결재경로를 채우고 대조, `Check`: 대조만, `Submit`: 승인 뒤 결재올림. 사용법은 기안.md 「한 번에 처리하기」 |
-| `scripts/kedu_common.ps1` | `receive_doc.ps1`·`draft_doc.ps1` 공통 함수(직접 실행하지 않음). 고치면 두 시험을 모두 돌린다 |
+| `scripts/gongram.js` | 공람대기 목록 읽기, 골라서 [PC저장], 승인 뒤 일괄처리(Playwright). 사용법은 공람.md |
+| `scripts/save_docs.ps1` | 목록에서 고른 공문 여러 건의 저장 창을 넘기고 본문 글자를 꺼낸다. 사용법은 공람.md 4번 |
+| `scripts/kedu_common.ps1` | `receive_doc.ps1`·`draft_doc.ps1`·`save_docs.ps1` 공통 함수(직접 실행하지 않음). 고치면 두 시험을 모두 돌린다 |
 | `scripts/click_screen.ps1` | 창을 앞으로 올리고 **창 기준 상대좌표**에 실제 마우스 클릭 |
 | `scripts/capture.ps1` | 창을 PNG 로 캡처(PrintWindow → CopyFromScreen 폴백). `-Out` 을 생략하면 `%TEMP%\kedufine-capture\<시각>.png` 에 저장하고 `SAVED=` 로 경로를 출력한다(`-Out` 을 주면 그 폴더가 미리 있어야 한다). 좌표는 이 이미지 좌표 = `click_screen.ps1` 의 `-X/-Y` |
 | `scripts/dlg.ps1` | Win32 메시지 창(#32770) 자식 컨트롤 덤프 / `-Click <id>` 로 `WM_COMMAND` 버튼 클릭 |
@@ -68,7 +70,7 @@ metadata:
 읽기·클릭·필드 조작을 할 수 있다 → 6단계.
 
 **되돌릴 수 없는 조작은 사용자 승인 후에만 실행한다**: 문서처리(`fncProcessDoc`)·
-결재올림(`fncSanctn`)·완료 문서 공개구분 한건수정 저장(`fncCreate`)·삭제·회수.
+결재올림(`fncSanctn`)·공람 일괄처리(`fncProcessBnde`)·완료 문서 공개구분 한건수정 저장(`fncCreate`)·삭제·회수.
 문서처리와 결재올림은 confirm 한 번으로 확정되고, 공개구분 수정은 되돌리기가 없고 변경
 이력이 남는다. 승인을 받고 실행하거나 사용자에게 핸드오프한다. 조사 목적이라면 클릭 대신
 핸들러 소스를 읽어 판단한다(팝업만 여는지, 곧바로 서버 확정인지).
@@ -78,6 +80,7 @@ metadata:
 | 이럴 때 | 읽을 문서 |
 |---|---|
 | 결재대기 문서를 열어 판독·본문/첨부 PC저장·과제카드 지정·문서처리(접수)를 할 때 | [references/접수처리.md](references/접수처리.md) (결재 문서 창 요소, 7~9단계, Win32 메시지 창 버튼 id 8-6) |
+| 나에게 공람된 공문을 확인·저장하거나 공람대기를 일괄처리할 때 | [references/공람.md](references/공람.md) |
 | 새 공문을 기안·결재올림하거나, 문서등록대장에서 선례를 찾을 때 | [references/기안.md](references/기안.md) (10단계, 10-1~10-12). 과제카드 지정(8-2)·Win32 메시지 창 버튼(8-6)은 접수처리.md 를 함께 본다 |
 | 완료 문서의 대국민공개여부를 바꿔 달라는 요청(기록물관리 점검 등)을 받았을 때 | [references/공개구분수정.md](references/공개구분수정.md) (10-13). 문서등록대장 조회는 기안.md 10-11, Win32 메시지 창 버튼은 접수처리.md 8-6 |
 | `main.do`에서 `[HwpODTpatch]` 필수 보안 프로그램 alert가 되풀이되거나, K-에듀파인 사용자지원서비스에 질의를 등록할 때 | [references/한ODT-설치루프.md](references/한ODT-설치루프.md) |
