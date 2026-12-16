@@ -15,17 +15,24 @@ async (page) => {
   if (!cfg.menu || !cfg.menu.length) return end('ok');
   if (cfg.system === 'K-에듀파인') {
     const node = t => p.locator('[id*=".divLnb.form.gridMenu."][id$="treeitemtext:text"]:visible, [id*="gridMenu.body"][id$="treeitemtext:text"]:visible').filter({ hasText: new RegExp(`^\\s*${t}\\s*$`) });
-    const work = () => p.frames().filter(f => /webWork_WebBrowser$/.test(f.name())), before = new Set(work().map(f => f.url() + f.name()));
+    const work = () => p.frames().filter(f => /webWork_WebBrowser$/.test(f.name()));
+    // 열어 둔 화면들이 같은 자리에 겹쳐 있어 모두 '보임'으로 나온다. 맨 위에 놓인 프레임이 지금 화면이다
+    const onTop = e => e.evaluate(e => { const r = e.getBoundingClientRect(); return !!r.width && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2) === e; });
+    const front = async () => { for (const f of work()) { const e = await f.frameElement().catch(() => null); if (e && await onTop(e).catch(() => false)) return f; } return null; };
+    const first = await front(), firstUrl = first && first.url();
     for (let i = 0; i < cfg.menu.length; i++) {
       if (i < cfg.menu.length - 1 && await has(node(cfg.menu[i + 1]))) continue;     // 펼쳐져 있으면 누르지 않는다
       if (!await until(() => has(node(cfg.menu[i])), 6000)) return end('menu-not-found', { menu: cfg.menu[i] });
       await node(cfg.menu[i]).first().click();
     }
     mark('메뉴');
-    // 화면은 이름이 ...webWork_WebBrowser인 프레임에 실린다. 새로 생긴 프레임이 먼저고, 없으면 보이는 프레임
-    const shown = async () => { for (const f of work().reverse()) { const e = await f.frameElement().catch(() => null);
-      if (e && await e.isVisible() && await f.evaluate(() => document.readyState === 'complete' && !!document.body && document.body.innerText.trim().length > 20)) return f; } return null; };
-    let f = await until(async () => { const x = await shown(); return x && (!before.has(x.url() + x.name()) || Date.now() - T0 - marks['메뉴'] > 2500) ? x : null; }, 20000);
+    const shown = async () => { const f = await front();
+      return f && await f.evaluate(() => document.readyState === 'complete' && !!document.body && document.body.innerText.trim().length > 20) ? f : null; };
+    // 다른 메뉴로 옮길 때는 이전 화면이 한동안 그대로 보인다. 2.5초 뒤에도 같은 화면이면 메뉴 이름이 화면에 있을 때만 받아들인다
+    const label = cfg.menu[cfg.menu.length - 1];
+    let f = await until(async () => { const x = await shown(), t = Date.now() - T0 - marks['메뉴'];
+      if (!x || x !== first || x.url() !== firstUrl || t > 10000) return x;
+      return t > 2500 && await x.evaluate(l => document.body.innerText.replace(/\s+/g, '').includes(l.replace(/\s+/g, '')), label) ? x : null; }, 20000);
     if (!f) return end('screen-not-open');
     await p.waitForTimeout(300); mark('화면');
     const rows = (await f.evaluate(() => [...document.querySelectorAll('tr')].filter(r => !r.querySelector('tr')).map(r => r.innerText.replace(/\s+/g, ' ').trim()).filter(Boolean))).slice(0, cfg.rows ?? 40);

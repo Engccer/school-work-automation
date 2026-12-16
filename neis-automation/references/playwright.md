@@ -39,25 +39,10 @@ DevTools 사용을 차단했습니다"가 뜨면 확정이다. 탭·크롬 재�
    **이 알림을 재설치 신호로 읽지 않는다**(먼저 `Get-Process KCaseAgent`로 실행 여부를 본다).
    CDP로 세 권한 `localNetworkAccess`·`localNetwork`·`loopbackNetwork`를 **모두** 주고 시작하면 알림 없이
    인증서 창이 뜬다. 하나만 주면 크롬 버전에 따라 막힌 채 남는다(`127.0.0.1`은 loopback이다). → 사례
-   ```js
-   async (page) => {
-     const cdp = await page.context().newCDPSession(page);
-     // 서울 예. 소속 교육청의 업무포털·인증·나이스·K-에듀파인 주소로 바꾼다
-     for (const o of ['https://sen.eduptl.kr','https://idp1-sen.neis.go.kr:9443','https://sen.neis.go.kr','https://klef.sen.go.kr'])
-       for (const p of ['localNetworkAccess','localNetwork','loopbackNetwork'])
-         await cdp.send('Browser.grantPermissions', {origin: o, permissions: [p]}).catch(() => {});
-     await page.goto('https://sen.eduptl.kr/bpm_lgn_lg00_001.do');
-     for (let i = 0; i < 20; i++) {
-       const d = await page.evaluate(() => { const o = document.querySelector('.isloading-overlay'); return o ? getComputedStyle(o).display : 'none'; });
-       if (d === 'none') break; await page.waitForTimeout(1500);
-     }
-     let alertMsg = null; page.once('dialog', async x => { alertMsg = x.message(); await x.accept(); });
-     await page.locator('#btnLgn').click({timeout: 10000});
-     await page.waitForTimeout(4000);
-     return {alertMsg};   // null이어야 정상. 설치 알림이 잡히면 권한 부여가 안 먹은 것
-   }
-   ```
-   `alertMsg`가 `null`이면 사용자에게 인증서 암호 입력을 요청한다. 아래는 이 절차의 세부와 예외다.
+   이 과정은 `scripts/evpn_page.js`의 `{"step":"portal"}`이 한 번에 한다(2번처럼 `pw_build.py`로 만든다. 학교 안에서도 같다).
+   `"waitLogin":100`을 더하면 사용자가 로그인을 마치는 즉시 `logged-in`으로 돌아온다. 로딩 막은 문서가 다 열린 **뒤에** 늦게 덮이므로,
+   손으로 할 때도 막이 한 번 덮였다 걷힌 뒤에 누른다. → 사례
+   `status`가 `ready`이고 `alerts`가 비었으면 사용자에게 인증서 암호 입력을 요청한다. `no-cert-window`에 설치 알림이 담겼으면 권한 부여가 안 먹은 것이다. 아래는 이 절차의 세부와 예외다.
    `browser_navigate` → 확인한 교육청 업무포털 로그인 주소(서울 예: `https://sen.eduptl.kr/bpm_lgn_lg00_001.do`). 공지 팝업은 그대로 두고
    `browser_click`(target `button:has-text("교육행정 전자서명 인증서 로그인")`)으로 인증서 창을 띄운 뒤,
    **사용자에게 "새로 뜬 크롬 창에서 인증서 암호를 입력해 달라"고 요청**한다(암호 입력은 자동화 금지).
